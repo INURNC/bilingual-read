@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>双语轻读</title>
+<style>
+:root{
+--color-primary:#3F92FF;--color-primary-bg:rgba(63,146,255,0.10);
+--color-accent:#33C2CC;--color-accent-bg:rgba(51,194,204,0.10);
+--color-bg:#F2F2F5;--color-surface:#FFFFFF;
+--color-border:rgba(0,0,0,0.05);
+--color-text:rgba(0,0,0,0.80);--color-text-secondary:rgba(0,0,0,0.35);
+--color-success:#24BE8A;--color-success-bg:rgba(36,190,138,0.10);
+--font-base:system-ui,-apple-system,'PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif;
+--text-xs:12px;--text-sm:13px;--text-base:15px;--text-lg:18px;--text-xl:20px;--text-2xl:24px;--text-3xl:32px;
+--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-6:24px;--space-8:32px;--space-12:48px;
+--radius-lg:12px;--radius-md:6px;--radius-sm:4px;--radius-pill:999px;
+--shadow-sm:0 2px 8px rgba(0,0,0,0.03);--shadow-md:0 4px 24px rgba(0,0,0,0.08);
+--reader-fs:16px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{background:var(--color-bg);color:var(--color-text);font-family:var(--font-base);font-size:var(--text-base);line-height:1.6;-webkit-font-smoothing:antialiased}
+button{font-family:inherit;border:none;background:none;color:inherit;cursor:pointer;padding:0}
+.app{max-width:480px;margin:0 auto;padding:0 var(--space-4) calc(var(--space-12) + env(safe-area-inset-bottom));overflow-x:hidden}
+.mast{display:flex;align-items:flex-end;justify-content:space-between;padding-top:calc(var(--space-8) + env(safe-area-inset-top))}
+.brand{font-size:var(--text-2xl);font-weight:600;letter-spacing:-0.02em;line-height:1.2}
+.brand small{display:block;font-size:var(--text-xs);font-weight:400;color:var(--color-text-secondary);letter-spacing:0.06em;margin-top:var(--space-1)}
+.today{font-size:var(--text-xs);color:var(--color-text-secondary);text-align:right;line-height:1.5}
+.rule{height:1px;background:var(--color-border);margin:var(--space-4) 0 var(--space-6)}
+.search{width:100%;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);padding:var(--space-3) var(--space-4);font-size:var(--text-sm);color:var(--color-text);outline:none;transition:border-color .18s,box-shadow .18s}
+.search::placeholder{color:var(--color-text-secondary)}
+.search:focus{border-color:var(--color-primary);box-shadow:var(--shadow-sm)}
+.chips{display:flex;gap:var(--space-2);margin:var(--space-3) 0 var(--space-2);overflow-x:auto;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;padding:var(--space-2) var(--space-3);border-radius:var(--radius-md);font-size:var(--text-sm);color:var(--color-text-secondary);white-space:nowrap;transition:background .18s,color .18s}
+.chip.on{background:var(--color-primary-bg);color:var(--color-primary);font-weight:500}
+.list{border-top:1px solid var(--color-border)}
+.row{display:block;width:100%;text-align:left;padding:var(--space-4) 0;border-bottom:1px solid var(--color-border)}
+.row:active{background:var(--color-primary-bg)}
+.row-top{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2)}
+.tags{display:flex;align-items:center;gap:var(--space-2)}
+.tag{font-size:var(--text-xs);line-height:1.4;padding:var(--space-1) var(--space-2);border-radius:var(--radius-sm);color:var(--color-primary);background:var(--color-primary-bg)}
+.tag.zh{color:var(--color-accent);background:var(--color-accent-bg)}
+.tag.en{color:var(--color-text-secondary);background:rgba(0,0,0,0.05)}
+.tags .fav{font-size:var(--text-xs);color:var(--color-success);background:var(--color-success-bg);padding:var(--space-1) var(--space-2);border-radius:var(--radius-sm);display:none}
+.tags .fav.on{display:inline-block}
+.when{font-size:var(--text-xs);color:var(--color-text-secondary);flex:0 0 auto}
+.row h2{margin:var(--space-2) 0 0;font-size:var(--text-lg);font-weight:600;line-height:1.45;letter-spacing:-0.01em}
+.row .sub{margin:var(--space-1) 0 0;font-size:var(--text-xs);line-height:1.5;color:var(--color-text-secondary)}
+.row .sum{margin:var(--space-2) 0 0;font-size:var(--text-sm);line-height:1.65;color:var(--color-text);opacity:.6;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.row .meta{margin-top:var(--space-2);font-size:var(--text-xs);color:var(--color-text-secondary)}
+.empty{padding:var(--space-8) 0;text-align:center;font-size:var(--text-sm);color:var(--color-text-secondary)}
+.colophon{margin-top:var(--space-8);padding-top:var(--space-4);border-top:1px solid var(--color-border);font-size:var(--text-xs);line-height:1.7;color:var(--color-text-secondary)}
+.reader{position:fixed;inset:0;background:var(--color-bg);z-index:20;overflow-y:auto;-webkit-overflow-scrolling:touch;transform:translateX(100%);transition:transform .26s ease;visibility:hidden}
+.reader.open{transform:translateX(0);visibility:visible}
+.rbar{position:sticky;top:0;z-index:2;background:var(--color-bg);border-bottom:1px solid var(--color-border);padding:calc(var(--space-2) + env(safe-area-inset-top)) var(--space-4) var(--space-2);display:flex;align-items:center;gap:var(--space-2)}
+.rbar .back{width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-md);color:var(--color-text)}
+.rbar .back:active{background:var(--color-primary-bg)}
+.rbar .spacer{flex:1}
+.tool{height:36px;min-width:36px;padding:0 var(--space-2);border-radius:var(--radius-md);font-size:var(--text-xs);color:var(--color-text-secondary);display:flex;align-items:center;justify-content:center;gap:var(--space-1)}
+.tool:active{background:var(--color-primary-bg)}
+.tool.on{color:var(--color-success)}
+.ttl{max-width:480px;margin:0 auto;padding:var(--space-4) var(--space-4) 0}
+.ttl .tags{margin-bottom:var(--space-2)}
+.ttl h1{margin:0;font-size:var(--text-2xl);font-weight:600;line-height:1.35;letter-spacing:-0.01em}
+.ttl .sub{margin:var(--space-2) 0 0;font-size:var(--text-sm);line-height:1.55;color:var(--color-text-secondary)}
+.ttl .byline{margin-top:var(--space-2);font-size:var(--text-xs);color:var(--color-text-secondary)}
+.doc{width:calc(100% - var(--space-8));max-width:480px;margin:var(--space-4) auto 0;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);padding:var(--space-6) var(--space-4)}
+.p{margin:0 0 var(--space-4);font-size:var(--reader-fs);line-height:1.78;text-align:justify}
+.p:last-child{margin-bottom:0}
+.en{margin:calc(var(--space-2) * -1) 0 var(--space-4);padding-left:var(--space-3);border-left:2px solid var(--color-border);font-size:calc(var(--reader-fs) * 0.92);line-height:1.7;color:var(--color-text);opacity:.6;text-align:justify}
+.en.first{margin-top:0}
+.seg{display:flex;gap:var(--space-1);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);padding:2px}
+.seg button{padding:var(--space-1) var(--space-2);border-radius:var(--radius-sm);font-size:var(--text-xs);color:var(--color-text-secondary)}
+.seg button.on{background:var(--color-primary-bg);color:var(--color-primary);font-weight:500}
+.rend{max-width:480px;margin:var(--space-6) auto 0;padding:0 var(--space-4) calc(var(--space-8) + env(safe-area-inset-bottom))}
+.rend .src{font-size:var(--text-xs);line-height:1.7;color:var(--color-text-secondary);margin-bottom:var(--space-4)}
+.btn{display:flex;align-items:center;justify-content:center;gap:var(--space-2);width:100%;height:44px;border-radius:var(--radius-pill);font-size:var(--text-base);font-weight:500;text-decoration:none}
+.btn.primary{background:var(--color-primary-bg);color:var(--color-primary)}
+.btn.ghost{margin-top:var(--space-2);color:var(--color-text-secondary);font-size:var(--text-sm);height:36px}
+.footbar{max-width:480px;margin:0 auto;padding:var(--space-2) var(--space-4);display:flex;align-items:center;gap:var(--space-2);border-bottom:1px solid var(--color-border);background:var(--color-bg)}
+.footbar[hidden]{display:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="mast">
+<div>
+<div class="brand">双语轻读<small>中国日报双语内容 · 无广告</small></div>
+</div>
+<div class="today" id="today"></div>
+</header>
+<div class="rule"></div>
+<input class="search" id="q" type="search" placeholder="搜标题、关键词，比如“哈尔滨”" autocomplete="off">
+<nav class="chips" id="chips">
+<button class="chip on" data-f="all">全部</button>
+<button class="chip" data-f="dual">中英对照</button>
+<button class="chip" data-f="zh">中文</button>
+<button class="chip" data-f="en">English</button>
+<button class="chip" data-f="fav">我的收藏</button>
+</nav>
+<main class="list" id="list"></main>
+<div class="colophon" id="colophon"></div>
+</div>
+<div class="reader" id="reader" aria-hidden="true">
+<div class="rbar">
+<button class="back" id="back" aria-label="返回">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+</button>
+<div class="spacer"></div>
+<button class="tool" id="fsBtn" aria-label="字号"><span id="fsLabel">A</span></button>
+<button class="tool" id="favBtn" aria-label="收藏">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.6l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.8l5.9-.9z"/></svg>
+</button>
+</div>
+<div class="footbar" id="footbar" hidden></div>
+<div class="ttl" id="rttl"></div>
+<article class="doc" id="doc"></article>
+<div class="rend" id="rend"></div>
+</div>
+<script>
+let ARTICLES=[
+{id:"haohao",kind:"dual",date:"2026-12-04",src:"中国日报中国观察智库",min:6,
+title:`中国人向世界发出一封新请柬：“好好吃饭”`,
+sub:`A new invitation from China: “Eat well”`,
+sum:`中餐入选联合国教科文组织人类非遗名录后，中国人向世界发出了第二封请柬——不是“得闲饮茶”，而是“好好吃饭”。`,
+url:`https://news.qq.com/rain/a/20261204A0CT1Q00`,
+b:[
+[`在中国吃饭，吃什么很重要，但又从来不只是关于吃了什么。12月1日，在福建厦门召开的联合国教科文组织保护非物质文化遗产政府间委员会第21届常会上，中餐通过评审，成为中国第46个列入联合国教科文组织非物质文化遗产名录、名册的项目。`,
+`The project “Chinese cuisine: knowledge and practices of the Chinese people regarding the preparation and enjoyment of food” provides an academic definition of the concept of “eating”.`],
+[`这个名称“翻译”成日常生活中的口语，可以概括成这么几个问题：今天吃啥？怎么做？怎么吃？明天吃啥？`,
+`When translated into everyday language, it can be summarized in the following several questions: What to eat today? How is it made? How to eat it? And what to eat tomorrow?`],
+[`“中餐”是中国人有关食材选择、加工、搭配、烹调及享用的知识和实操。根据本次申报材料，项目涵盖82个子项，包含“中餐烹饪技艺与食俗”综合性项目，同时涵盖了多个菜系的烹饪技艺、食品制作技艺、各地小吃制作技艺，还包括粮食民俗、食材获取、以食物为核心的节宴等众多非遗代表性项目。`,
+`Chinese cuisine refers to the selection, processing, combination and cooking of ingredients, as well as the enjoyment and sharing of food. According to materials in the submitted application, the project encompasses 82 sub-items, including the comprehensive project of “Chinese culinary techniques and food customs”, as well as cooking and food preparation methods from various culinary traditions and local snacks.`],
+[`早在周代，就有了四季饮食注意事项，和对蛋白质与碳水搭配的研究。《周礼》记载：凡和，春多酸，夏多苦，秋多辛，冬多咸，调以滑甘。`,
+`In as early as the Zhou Dynasty, there were already dietary guidelines for the four seasons, and people had begun to study how to balance proteins with carbohydrates. The Rites of Zhou records: “In the harmonizing of flavors, spring calls for more sour, summer more bitter, autumn more pungent, and winter more salty — harmonized with what is smooth and sweet.”`],
+[`吃，是情感表达。当下，诸多饮食讲究早已脱离果腹本身，比如“上车饺子下车面”，不在于是否在出行之前吃了饺子、抵达之日吃了面，而在于，或是在团圆节日归家，或是远行探访异地的老友，和亲近之人，在久别重逢或暂别之日，用食物记录共同度过的时光。`,
+`Eating is about emotional expression. Many culinary customs have moved beyond the simple need to satisfy hunger. Take, for example, the saying “eat dumplings before departure and noodles upon arrival”: the point is not what you actually eat before setting out and after arriving, but rather that you use food to record the time spent together with loved ones.`],
+[`“中国传统制茶技艺及其相关习俗”已于2022年入选人类非物质文化遗产名录。中餐与中国茶，在人类非物质文化遗产的序列里，形成一组彼此呼应的存在：二者同为中国人的日常生活，依托家庭、师徒与社群代代传习；中国人日常待客，先奉茶、再设宴。`,
+`In 2022, the traditional tea processing techniques and associated social practices in China were inscribed on UNESCO's Representative List of the Intangible Cultural Heritage of Humanity. Chinese cuisine and Chinese tea now form an echoing pair: Both are closely related to the Chinese people's daily life, handed down through families, master-apprentice ties and communities from generation to generation.`],
+[`如果说2022年，中国人发出的是一封名为“得闲饮茶”的世界请柬，那么在2026年的冬日，中国人无疑又向全世界发送了一封新的请柬，名为“好好吃饭”。就像电影《欢迎来龙餐馆》中，主角这句“好好吃饭”的口头禅，话语简单，意思厚重：一起好好吃饭的日子，就是好日子。`,``]
+]},
+{id:"shandong",kind:"dual",date:"2026-12-15",src:"中国日报 / 山东省外办",min:3,
+title:`友城交往持续走深走实，续写跨越山海的友谊篇章`,
+sub:`Shandong-US relationship goes from strength to strength`,
+sum:`G20迈阿密峰会期间，《中国日报》推出整版专刊，聚焦山东对美友城交往与民间交流的生动实践。`,
+url:`http://www.sdfao.gov.cn/art/2026/12/15/art_90889_10338244.html`,
+b:[
+[`在二十国集团迈阿密峰会召开之际，12月14日，《中国日报》推出整版专刊《鲁美友好合作持续走深走实》，聚焦山东对美友城交往与民间交流的生动实践，展现地方外事服务大国外交、促进文明互鉴的积极作为。`,
+`On December 14, on the sidelines of the G20 Miami Summit, China Daily published a full-page special feature titled Shandong-US Relationship Goes from Strength to Strength. It features vivid examples of Shandong's sister-city and people-to-people exchanges with the United States.`],
+[`近年来，山东持续用好友城平台、深挖人文资源，以地方外事实践搭建沟通桥梁，推动交流合作落地生根。从省级友城的长线协作，到扎根基层的民间和平叙事，都是山东主动发挥自身优势、深化对美往来的鲜活注脚。`,
+`In recent years, Shandong has leveraged its sister-city platforms and tapped cultural resources to build communication bridges through local foreign affairs initiatives, delivering tangible outcomes in exchanges and cooperation.`],
+[`山海不远，友谊长存。下一步，山东将继续深耕友城交往、推进人文交流，持续做好对外交流文章，以更多看得见、有温度的合作故事，为促进中外理解、文明互鉴贡献山东力量。`,
+`Mountains and seas cannot keep friends apart, and friendship endures. Going forward, Shandong will further foster sister-city ties and advance people-to-people exchanges, contributing Shandong's share to mutual understanding between China and other countries.`]
+]},
+{id:"g20",kind:"zh",date:"2026-12-13",src:"中国日报网",min:4,
+title:`聚焦G20之约：中国务实方案回应全球南方发展关切`,
+sub:`China's practical proposals at the G20`,
+sum:`当前全球经济复苏不均衡，南北差距依旧存在。中国围绕工业化、粮食安全、普惠数字转型持续推出落地务实方案。`,
+url:`https://ex.chinadaily.com.cn/exchange/partners/82/rss/channel/cn/columns/h72une/stories/WS6b1df072e4b0e14252fd10b6.html`,
+b:[
+[`当前全球经济复苏不均衡，南北差距依旧存在。数字鴻沟、绿色转型、粮食风险等多重挑战交织，阻碍发展中国家的发展步伐。作为连接发达经济体与全球南方的重要平台，二十国集团（G20）肩负着推动对话、绥合分歧的责任与期待。`,``],
+[`综合外媒报道，中国持续在G20框架下推出落地务实方案，围绕工业化合作、粮食安全、普惠数字转型、公正绿色转型等议题倾听全球南方诉求，以连贯行动回应发展中国家的发展期待。`,``],
+[`工业化短板长期制约全球南方自主增长能力。南非国际事务研究所（SAIIA）指出，工业化、数字普惠是非洲在G20上的核心诉求，要让非洲的参与转化为实实在在的发展成果。中国没有让承诺停留在纸面，而是持续落实配套行动。`,``],
+[`南非独立在线新闻网站的评论文章称，在与非洲各国的合作中，中国重视工业、农业和数字化转型，推进技能培训、产业园区建设，培育本土技术人才，助力非洲摆脱长期依赖原材料出口的发展路径。`,``],
+[`而从纳米比亚偏远地区的4G基站、津巴布韦光纤骨干网，到面向本土开发者的开源人工智能工具，中国数字技术正在拓展非洲民众获取医疗、市场、教育资源的渠道。`,``]
+]},
+{id:"harbin",kind:"en",date:"2026-12-10",src:"China Daily",min:3,
+title:`Harbin through foreign eyes: More than 'Ice City'`,
+sub:`外国创作者看哈尔滨：不只是“冰城”`,
+sum:`Content creators from around the world gathered in the “Ice City” to share, from firsthand experience, a real and multi-dimensional Harbin.`,
+url:`https://ex.chinadaily.com.cn/exchange/partners/70/rss/channel/www/columns/y38633/stories/WS6b1a71d0e4b03ebf851a176a.html`,
+b:[
+[``,`Content creators from around the world have gathered in the “Ice City” to share, from their own firsthand experiences, a real and multi-dimensional Harbin as they see it — a city far more than just ice and snow.`],
+[``,`A sharing session of the “2026 China's Ice City Storyteller Partnerships” was held in Harbin, Heilongjiang province, on Dec 10. Journalists and content creators from Germany, the United States, Thailand, Russia, the United Kingdom and other countries shared their insights, drawing on days of on-site visits.`],
+[``,`In their eyes, Harbin has turned the gifts of its bitter winter into a cultural calling card and an edge for development. By building its cultural tourism and sports industries around ice and snow, residents have shown that “icy mountains and snowy lands are also mountains of gold and silver”.`],
+[``,`The creators praised the “Ice City” for its diversity and inclusiveness and its modern infrastructure, noting its potential to become a world capital of ice and snow. The event was jointly hosted by China Daily and the publicity department of the CPC Harbin Municipal Committee.`]
+]},
+{id:"automakers",kind:"en",date:"2026-12-13",src:"China Daily",min:3,
+title:`China urges US automakers to safeguard stable global supply chains`,
+sub:`中方敦促美国车企共同维护全球汽车产业链稳定`,
+sum:`China's Ministry of Commerce said it had held talks with General Motors and other US automakers.`,
+url:`https://www.chinadailyasia.com/article/644175`,
+b:[
+[``,`BEIJING — China's Ministry of Commerce said on Saturday that it had held talks with General Motors and other US automakers, urging them to refrain from actions that could undermine the stability of China-US economic and trade relations and to help maintain stable global automotive industrial and supply chains.`],
+[``,`China has long welcomed US automakers to invest and operate in the country and has been committed to providing a stable, fair and predictable business environment where foreign companies and their products can compete fairly with their Chinese counterparts, a spokesperson said.`],
+[``,`The United States, however, has increasingly resorted to protectionist measures in recent years, imposing steep tariffs on Chinese automobiles, restricting access to government procurement, introducing discriminatory subsidy policies and restricting the use of connected vehicles, said the statement.`],
+[``,`China urges the United States to respect the principles of the market economy, stop overstretching the concept of national security, refrain from politicizing and weaponizing economic and trade issues, and create a favorable environment for bilateral economic and trade cooperation.`]
+]}
+];
+const K={dual:'中英对照',zh:'中文',en:'English'};
+const favKey='bl_fav',modeKey='bl_mode',fsKey='bl_fs';
+let favs=new Set(JSON.parse(localStorage.getItem(favKey)||'[]'));
+let filter='all',cur=null;
+let mode=localStorage.getItem(modeKey)||'dual';
+let fsIdx=Number(localStorage.getItem(fsKey)||1);
+const FS=[13,16,19];
+const $=id=>document.getElementById(id);
+const listEl=$('list'),qEl=$('q'),reader=$('reader'),docEl=$('doc'),rttl=$('rttl'),rendEl=$('rend'),footbar=$('footbar'),favBtn=$('favBtn');
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function fmtDate(d){const p=d.split('-');return p[1]+'月'+p[2]+'日'}
+function renderList(){
+const q=qEl.value.trim().toLowerCase();
+const items=ARTICLES.filter(a=>{
+if(filter==='fav'&&!favs.has(a.id))return false;
+if(filter!=='all'&&filter!=='fav'&&a.kind!==filter)return false;
+if(!q)return true;
+const hay=(a.title+a.sub+a.sum+(a.b||[]).map(x=>x[0]+x[1]).join('')).toLowerCase();
+return hay.indexOf(q)>=0;
+});
+if(!items.length){listEl.innerHTML='<div class="empty">'+(filter==='fav'?'还没有收藏。点开文章，右上角的星标就能存下。':'没有匹配的内容，换个词试试。')+'</div>';return}
+listEl.innerHTML=items.map(a=>'<button class="row" data-id="'+a.id+'"><div class="row-top"><div class="tags"><span class="tag '+a.kind+'">'+K[a.kind]+'</span><span class="fav '+(favs.has(a.id)?'on':'')+'">已收藏</span></div><span class="when">'+fmtDate(a.date)+'</span></div><h2>'+esc(a.title)+'</h2><p class="sub">'+esc(a.sub)+'</p><p class="sum">'+esc(a.sum)+'</p><div class="meta">'+esc(a.src)+' · 约'+a.min+'分钟</div></button>').join('');
+}
+function openArticle(id){
+cur=ARTICLES.find(a=>a.id===id)||null;
+if(!cur)return;
+if(['dual','zh','en'].indexOf(mode)<0)mode='dual';
+renderReader();
+reader.classList.add('open');
+reader.setAttribute('aria-hidden','false');
+reader.scrollTop=0;
+document.body.style.overflow='hidden';
+}
+function renderReader(){
+const a=cur;
+const m=(a.kind==='dual')?mode:a.kind;
+rttl.innerHTML='<div class="tags"><span class="tag '+a.kind+'">'+K[a.kind]+'</span></div><h1>'+esc(a.title)+'</h1><p class="sub">'+esc(a.sub)+'</p><p class="byline">'+esc(a.src)+' · '+a.date+' · 约'+a.min+'分钟</p>';
+if(a.kind==='dual'){
+footbar.hidden=false;
+footbar.innerHTML='<div class="seg"><button data-m="zh" class="'+(m==='zh'?'on':'')+'">中文</button><button data-m="dual" class="'+(m==='dual'?'on':'')+'">对照</button><button data-m="en" class="'+(m==='en'?'on':'')+'">EN</button></div>';
+}else{footbar.hidden=true;footbar.innerHTML=''}
+let h='';
+a.b.forEach(function(p){
+const zh=p[0],en=p[1];
+if(m!=='en'&&zh)h+='<p class="p">'+esc(zh)+'</p>';
+if(m!=='zh'&&en)h+='<p class="en'+(h===''?' first':'')+'">'+esc(en)+'</p>';
+});
+docEl.innerHTML=h;
+rendEl.innerHTML='<p class="src">内容来源：'+esc(a.src)+'。本页仅做排版阅读，版权归原作者与媒体所有。</p><a class="btn primary" href="'+esc(a.url)+'" target="_blank" rel="noopener">查看原文</a>';
+favBtn.classList.toggle('on',favs.has(a.id));
+favBtn.setAttribute('aria-label',favs.has(a.id)?'取消收藏':'收藏');
+applyFs();
+}
+function applyFs(){document.documentElement.style.setProperty('--reader-fs',FS[fsIdx]+'px');$('fsLabel').textContent='A'+FS[fsIdx]}
+function closeReader(){
+reader.classList.remove('open');
+reader.setAttribute('aria-hidden','true');
+document.body.style.overflow='';
+cur=null;
+}
+listEl.addEventListener('click',function(e){
+const row=e.target.closest('.row');
+if(!row)return;
+const id=row.getAttribute('data-id');
+history.pushState({id:id},'','#/'+id);
+openArticle(id);
+});
+$('chips').addEventListener('click',function(e){
+const b=e.target.closest('.chip');
+if(!b)return;
+Array.prototype.forEach.call(this.querySelectorAll('.chip'),function(c){c.classList.remove('on')});
+b.classList.add('on');
+filter=b.getAttribute('data-f');
+renderList();
+});
+qEl.addEventListener('input',renderList);
+$('back').addEventListener('click',function(){
+if(history.state&&history.state.id)history.back();else closeReader();
+});
+window.addEventListener('popstate',function(){
+if(reader.classList.contains('open'))closeReader();
+});
+$('fsBtn').addEventListener('click',function(){
+fsIdx=(fsIdx+1)%FS.length;
+localStorage.setItem(fsKey,String(fsIdx));
+applyFs();
+});
+favBtn.addEventListener('click',function(){
+if(!cur)return;
+if(favs.has(cur.id))favs.delete(cur.id);else favs.add(cur.id);
+localStorage.setItem(favKey,JSON.stringify(Array.from(favs)));
+renderReader();renderList();
+});
+footbar.addEventListener('click',function(e){
+const b=e.target.closest('button[data-m]');
+if(!b)return;
+mode=b.getAttribute('data-m');
+localStorage.setItem(modeKey,mode);
+renderReader();
+});
+(function init(){
+const d=new Date();
+const WD=['周日','周一','周二','周三','周四','周五','周六'];
+$('today').innerHTML=(d.getMonth()+1)+'月'+d.getDate()+'日<br>'+WD[d.getDay()];
+$('colophon').innerHTML='页面里的文章来自中国日报网及其双语平台，与“中国日报双语新闻”公众号同源（微信文章正文无法被外部程序直读，所以内容在这里做了一份干净的排版）。<br><br>想看实时推送？随时跟我说“把双语新闻刷新一下”，我会把新文章放进来。版权归原媒体与作者所有。';
+function loadRemote(){
+if(location.protocol==='file:')return;
+fetch('data.json',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){
+if(!d||!d.items||!d.items.length)return;
+ARTICLES=d.items;
+if(d.updated){$('colophon').insertAdjacentHTML('afterbegin','<b>数据更新于 '+d.updated+'</b><br><br>')}
+renderList();
+}).catch(function(){});
+}
+applyFs();
+renderList();
+loadRemote();
+const h=location.hash.replace('#/','');
+if(h&&ARTICLES.some(a=>a.id===h))openArticle(h);
+})();
+</script>
+</body>
+</html>
