@@ -1,19 +1,27 @@
 #!/usr/bin/env python3
-# 抓取腾讯网「中国日报双语新闻」媒体主页（与公众号同步更新），生成 data.json
-import json, re, sys, datetime
+# 抓取「中国日报双语新闻」最新文章（腾讯新闻同源），生成 data.json
+# 抓不到内容时退出码为 1，让 Actions 显示红叉，避免假绿。
+import json, re, sys, datetime, urllib.parse
 import requests
 from bs4 import BeautifulSoup
 
-MEDIA = "https://view.inews.qq.com/u/8QEf3X5d7YEcuznQ5wNx"
-UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
-      "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1")
+MEDIA_ID = "8QEf3X5d7YEcuznQ5wNx"
+SEARCH = "https://new.qq.com/search?query=" + urllib.parse.quote("中国日报双语新闻")
+MEDIA = "https://view.inews.qq.com/u/" + MEDIA_ID
 MAX_ARTICLES = 12
-ID_RE = re.compile(r"/(?:rain/)?a/(\d{8}[A-Za-z0-9]{4,})")
+
+UA_MOBILE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+             "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 "
+             "Mobile/15E148 Safari/604.1")
+UA_DESK = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+           "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36")
+ID_RE = re.compile(r"(20\d{6}[A-Za-z0-9]{8,})")
 
 
-def get(url):
-    r = requests.get(url, headers={"User-Agent": UA,
-                                   "Accept-Language": "zh-CN,zh;q=0.9"}, timeout=25)
+def get(url, ua=UA_MOBILE):
+    r = requests.get(url, headers={"User-Agent": ua,
+                                   "Accept-Language": "zh-CN,zh;q=0.9"},
+                     timeout=30)
     r.raise_for_status()
     if not r.encoding or r.encoding.lower() == "iso-8859-1":
         r.encoding = r.apparent_encoding or "utf-8"
@@ -28,36 +36,62 @@ def is_zh(text):
     return zh / max(len(letters), 1) > 0.25
 
 
-def list_links(html):
+def anchor_pairs(html, brand=None):
     out, seen = [], set()
     soup = BeautifulSoup(html, "html.parser")
     for a in soup.find_all("a", href=True):
-        href = a["href"]
-        m = ID_RE.search(href)
+        m = ID_RE.search(a["href"])
         if not m:
-            continue
-        art_id = m.group(1)
-        if art_id in seen:
             continue
         title = a.get_text(" ", strip=True)
         if len(title) < 6:
             continue
-        seen.add(art_id)
-        out.append((art_id, title))
-    if not out:
-        for art_id in ID_RE.findall(html):
-            if art_id not in seen:
-                seen.add(art_id)
-                out.append((art_id, ""))
+        if brand:
+            node, txt = a, ""
+            for _ in range(4):
+                if node is None:
+                    break
+                txt = node.get_text(" ", strip=True)
+                if len(txt) > 30:
+                    break
+                node = node.parent
+            if brand not in txt:
+                continue
+        if m.group(1) in seen:
+            continue
+        seen.add(m.group(1))
+        out.append((m.group(1), title))
+    return out
+
+
+def json_pairs(html):
+    """SPA 页面的初始数据：从 JSON 里抠出 id + 标题"""
+    out, seen = [], set()
+    pat = r'"(?:articleId|newsId|docid|id)"\s*:\s*"?(20\d{6}[A-Za-z0-9]{8,})'
+    for m in re.finditer(pat, html):
+        aid = m.group(1)
+        if aid in seen:
+            continue
+        seg = html[max(0, m.start() - 900):m.end() + 900]
+        tm = re.search(r'"(?:title|articleTitle|titleText)"\s*:\s*"(.{6,90}?)"', seg)
+        if not tm:
+            continue
+        title = tm.group(1)
+        if "\\u" in title:
+            try:
+                title = title.encode().decode("unicode_escape")
+            except Exception:
+                pass
+        seen.add(aid)
+        out.append((aid, title))
     return out
 
 
 def pick_body(soup):
     for kw in ({"id": "ArticleContent"}, {"class_": "content-article"},
-               {"class_": "rich_media_content"}, {"class_": "article-content"},
-               {"class_": "content"}):
+               {"class_": "article-content"}, {"class_": "content"}):
         node = soup.find("div", **kw)
-        if node and len(node.get_text(strip=True)) > 120:
+        if node and len(node.get_text(strip=True)) > 150:
             return node
     best, best_len = None, 0
     for node in soup.find_all("div"):
@@ -70,25 +104,37 @@ def pick_body(soup):
     return best or soup.body or soup
 
 
-def parse_article(art_id, title):
-    url = "https://news.qq.com/rain/a/" + art_id
-    soup = BeautifulSoup(get(url), "html.parser")
-    if not title:
-        h1 = soup.find("h1")
-        title = h1.get_text(" ", strip=True) if h1 else art_id
+def parse_article(aid, title):
+    last = None
+    for base in ("https://news.qq.com/rain/a/", "https://view.inews.qq.com/a/"):
+        url = base + aid
+        try:
+            html = get(url, UA_MOBILE)
+        except Exception as e:
+            last = e
+            continue
+        soup = BeautifulSoup(html, "html.parser")
         if not title:
-            t = soup.find("title")
-            title = t.get_text(strip=True) if t else art_id
-    node = pick_body(soup)
-    paras = []
-    for p in node.find_all("p"):
-        t = re.sub(r"\s+", " ", p.get_text(" ", strip=True))
-        if len(t) < 16:
-            continue
-        if t.startswith(("Share", "Copyright", "责任编辑", "举报", "打开APP")):
-            continue
-        paras.append(t)
-    paras = paras[:60]
+            h1 = soup.find("h1")
+            title = h1.get_text(" ", strip=True) if h1 else aid
+        node = pick_body(soup)
+        paras = []
+        for p in node.find_all("p"):
+            t = re.sub(r"\s+", " ", p.get_text(" ", strip=True))
+            if len(t) < 16:
+                continue
+            if t.startswith(("Share", "Copyright", "责任编辑", "举报", "打开APP")):
+                continue
+            paras.append(t)
+        paras = paras[:60]
+        if len(paras) >= 2:
+            return build(aid, title, url, paras)
+    if last:
+        raise last
+    raise RuntimeError("no body")
+
+
+def build(aid, title, url, paras):
     blocks, has_zh, has_en = [], False, False
     i = 0
     while i < len(paras):
@@ -112,14 +158,14 @@ def parse_article(art_id, title):
         if b[0]:
             summary = b[0][:70]
             break
-    date = "%s-%s-%s" % (art_id[0:4], art_id[4:6], art_id[6:8])
+    date = "%s-%s-%s" % (aid[0:4], aid[4:6], aid[6:8])
     return {
-        "id": art_id,
+        "id": aid,
         "kind": kind,
         "title": title[:80],
         "sub": "",
         "sum": summary,
-        "src": "\u4e2d\u56fd\u65e5\u62a5\u53cc\u8bed\u65b0\u95fb",
+        "src": "中国日报双语新闻",
         "date": date,
         "url": url,
         "min": max(1, round(sum(len(b[0]) + len(b[1]) for b in blocks) / 600) or 1),
@@ -127,43 +173,62 @@ def parse_article(art_id, title):
     }
 
 
-def main():
-    now = datetime.datetime.utcnow() + datetime.timedelta(hours=8)
-    try:
-        html = get(MEDIA)
-    except Exception as e:
-        print("media page failed:", e)
-        sys.exit(0)
-    print("media page bytes:", len(html))
-    links = list_links(html)
-    print("links found:", len(links))
-    if not links:
-        print("NO LINKS. keep old data.json")
-        sys.exit(0)
+def collect(pairs):
     items, seen = [], set()
-    for art_id, title in links:
+    for aid, title in pairs:
         if len(items) >= MAX_ARTICLES:
             break
-        if art_id in seen:
+        if aid in seen:
             continue
-        seen.add(art_id)
+        seen.add(aid)
         try:
-            art = parse_article(art_id, title)
+            art = parse_article(aid, title)
         except Exception as e:
-            print("skip", art_id, type(e).__name__)
+            print("  skip", aid, type(e).__name__, str(e)[:80])
             continue
         if len(art["b"]) < 2:
-            print("thin", art_id)
+            print("  thin", aid)
             continue
         items.append(art)
-    print("parsed:", len(items))
+        print("  ok", art["date"], art["kind"], art["title"][:34])
+    return items
+
+
+def main():
+    now = datetime.datetime.utcnow() + datetime.timedelta(hours=8)
+    items = []
+    for name, url, ua in (("search", SEARCH, UA_DESK), ("media", MEDIA, UA_MOBILE)):
+        print("== source:", name)
+        try:
+            html = get(url, ua)
+        except Exception as e:
+            print("  fetch failed:", type(e).__name__, str(e)[:100])
+            continue
+        print("  bytes:", len(html))
+        pairs = anchor_pairs(html)
+        if name == "search":
+            branded = anchor_pairs(html, "中国日报双语新闻")
+            print("  branded ids:", len(branded))
+            if len(branded) >= 3:
+                pairs = branded
+        print("  anchor ids:", len(pairs))
+        if len(pairs) < 3:
+            jp = json_pairs(html)
+            print("  json ids:", len(jp))
+            if len(jp) > len(pairs):
+                pairs = jp
+        if not pairs:
+            continue
+        items = collect(pairs)
+        if items:
+            break
     if not items:
-        print("nothing parsed, keep old data.json")
-        sys.exit(0)
+        print("FAILED: 没有抓到任何文章，保留旧 data.json")
+        sys.exit(1)
     data = {"updated": now.strftime("%Y-%m-%d %H:%M"), "items": items}
     with open("data.json", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
-    print("wrote data.json,", len(items), "articles")
+    print("SUCCESS:", len(items), "篇新稿件，更新于", data["updated"])
 
 
 if __name__ == "__main__":
